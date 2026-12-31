@@ -56,13 +56,15 @@ def test_ngram_and_suffix_correctness(
         evaluate_llm_for_gsm8k(runner.llm)
 
 
+@pytest.mark.parametrize("method", ["ngram", "ngram_gpu"])
 @pytest.mark.parametrize("async_scheduling", [True], ids=["async"])
 @single_gpu_only
 def test_ngram_gpu_default_with_async_scheduling(
+    method: str,
     async_scheduling: bool,
     vllm_runner,
 ):
-    """Test ngram_gpu speculative decoding (k=3) correctness with and without
+    """Test n-gram speculative decoding (k=2) correctness with explicit
     async scheduling, validated via GSM8K accuracy.
     Uses Qwen/Qwen3-8B (ref GSM8K accuracy: 87%-92%).
     """
@@ -71,12 +73,13 @@ def test_ngram_gpu_default_with_async_scheduling(
         qwen3_model,
         block_size=None,
         speculative_config={
-            "method": "ngram_gpu",
+            "method": method,
             "prompt_lookup_max": 3,
             "prompt_lookup_min": 2,
             "num_speculative_tokens": 2,
         },
         max_model_len=4096,
+        disable_log_stats=False,
         async_scheduling=async_scheduling,
         enable_chunked_prefill=None,
         compilation_config=CompilationConfig(),
@@ -87,6 +90,12 @@ def test_ngram_gpu_default_with_async_scheduling(
             == async_scheduling
         )
         evaluate_llm_for_gsm8k(spec_runner.llm, expected_accuracy_threshold=0.8)
+        assert (
+            get_spec_decode_metric_value(
+                spec_runner.llm.get_metrics(), "vllm:spec_decode_num_accepted_tokens"
+            )
+            > 0
+        )
 
 
 @single_gpu_only
